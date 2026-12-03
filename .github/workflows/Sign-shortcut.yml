@@ -1,0 +1,42 @@
+name: Sign Apple Shortcut
+
+on:
+  push:
+    paths:
+      - 'unsigned/*.plist'
+      - 'unsigned/*.shortcut'
+  workflow_dispatch:
+
+jobs:
+  sign:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Convert and Sign Shortcuts
+        run: |
+          mkdir -p signed
+          for file in unsigned/*.plist unsigned/*.shortcut; do
+            [ -e "$file" ] || continue
+            filename=$(basename "$file")
+            base="${filename%.*}"
+
+            # Convert to binary plist format so shortcuts sign accepts it
+            cp "$file" "signed/${base}_raw.shortcut"
+            plutil -convert binary1 "signed/${base}_raw.shortcut"
+
+            # Sign for anyone
+            shortcuts sign \
+              --mode anyone \
+              --input "signed/${base}_raw.shortcut" \
+              --output "signed/${base}.shortcut"
+
+            rm "signed/${base}_raw.shortcut"
+          done
+
+      - name: Upload Signed Shortcuts
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-shortcuts
+          path: signed/*.shortcut
